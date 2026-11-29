@@ -489,6 +489,8 @@ public class Main {
 
                     int[] arrCopy = Arrays.copyOf(arr, arr.length);
 
+                    basicOperation = 0;
+
                     // track the time elapsed
                     startTime = System.nanoTime();
 
@@ -503,6 +505,8 @@ public class Main {
                     log(arrCopy, activeFile, elapsedTime, "selection sort", true, 0, 0);
 
                     arrCopy = Arrays.copyOf(arr, arr.length);
+
+                    basicOperation = 0;
 
                     // track the time elapsed
                     startTime = System.nanoTime();
@@ -519,6 +523,8 @@ public class Main {
 
                     arrCopy = Arrays.copyOf(arr, arr.length);
 
+                    basicOperation = 0;
+
                     // track the time elapsed
                     startTime = System.nanoTime();
 
@@ -533,6 +539,8 @@ public class Main {
                     log(arrCopy, activeFile, elapsedTime, "insertion sort", true, 0, 0);
 
                     arrCopy = Arrays.copyOf(arr, arr.length);
+
+                    basicOperation = 0;
 
                     // track the time elapsed
                     startTime = System.nanoTime();
@@ -549,6 +557,8 @@ public class Main {
 
                     arrCopy = Arrays.copyOf(arr, arr.length);
 
+                    basicOperation = 0;
+
                     // track the time elapsed
                     startTime = System.nanoTime();
 
@@ -560,9 +570,11 @@ public class Main {
                     System.out.printf("Basic operations: %s\n" +
                             "Elapsed time: %s ms\n", basicOperation, elapsedTime);
 
-                    log(arrCopy, activeFile, elapsedTime, "quicksort", true, 0, 0);
+                    log(arrCopy, activeFile, elapsedTime, "quick sort", true, 0, 0);
 
                     arrCopy = Arrays.copyOf(arr, arr.length);
+
+                    basicOperation = 0;
 
                     // track the time elapsed
                     startTime = System.nanoTime();
@@ -821,7 +833,6 @@ public class Main {
             whole[k] = leftHalf[i];
             i++;
             k++;
-            basicOperation++;
         }
 
         // copy remaining elements of rightHalf into whole
@@ -829,7 +840,6 @@ public class Main {
             whole[k] = rightHalf[j];
             j++;
             k++;
-            basicOperation++;
         }
 
         return whole;
@@ -1009,11 +1019,13 @@ public class Main {
             int right = 2 * i + 2;
 
             if (left < heapSize) {
+                ++basicOperation;
                 if (a[left] > a[largest]) {
                     largest = left;
                 }
             }
             if (right < heapSize) {
+                ++basicOperation;
                 if (a[right] > a[largest]) {
                     largest = right;
                 }
@@ -1026,7 +1038,6 @@ public class Main {
             a[largest] = temp;
 //            swap(a, i, largest);
             i = largest;
-            ++basicOperation;
         }
     }
 }
