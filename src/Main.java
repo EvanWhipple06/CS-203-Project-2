@@ -920,18 +920,6 @@ public class Main {
         }
     }
 
-
-
-
-
-//    // Swaps two elements and counts it as one move
-//    private static void swap(int[] a, int i, int j) {
-//        int temp = a[i];
-//        a[i] = a[j];
-//        a[j] = temp;
-//        moves++;
-//    }
-
     // ----- Selection Sort: always Theta(n^2) comparisons -----
     public static void selectionSort(int[] a) {
         int n = a.length;
