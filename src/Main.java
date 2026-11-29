@@ -326,8 +326,10 @@ public class Main {
                     4) Merge sort
                     5) Quick sort
                     6) Heap sort
-                    7) Run all
-                    8) Return to Main Menu
+                    7) Count sort
+                    8) Radix sot
+                    9) Run all
+                    10) Return to Main Menu
                     """, activeFile.isEmpty() ? "[None selected]" : activeFile);
 
             // validate user input
@@ -479,6 +481,10 @@ public class Main {
 
                     break mainLoop;
                 case 7:
+                    break;
+                case 8:
+                    break;
+                case 9:
                     try {
                         arr = readArrayFromFile(activeFile);
                     } catch (Exception ex) {
@@ -576,9 +582,11 @@ public class Main {
                             "Elapsed time: %s ms\n", basicOperation, elapsedTime);
 
                     log(arrCopy, activeFile, elapsedTime, "heap sort", true, 0, 0);
+                    
+                    // TODO add count and radix sort
 
                     break mainLoop;
-                case 8:
+                case 10:
                     System.out.println("Returning to main menu");
                     break mainLoop;
                 default:
@@ -910,17 +918,6 @@ public class Main {
         }
     }
 
-
-
-
-
-//    // Swaps two elements and counts it as one move
-//    private static void swap(int[] a, int i, int j) {
-//        int temp = a[i];
-//        a[i] = a[j];
-//        a[j] = temp;
-//        moves++;
-//    }
 
     // ----- Selection Sort: always Theta(n^2) comparisons -----
     public static void selectionSort(int[] a) {
