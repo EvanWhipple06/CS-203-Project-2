@@ -616,6 +616,23 @@ public class Main {
 
                     log(arrCopy, activeFile, elapsedTime, "heap sort", true, 0, 0);
 
+                    arrCopy = Arrays.copyOf(arr, arr.length);
+
+                    basicOperation = 0;
+
+                    // track the time elapsed
+                    startTime = System.nanoTime();
+
+                    countSort(arrCopy);
+
+                    // track basic operations and elapsed time
+                    endTime = System.nanoTime();
+                    elapsedTime = (endTime - startTime) / 1_000_000.0;
+                    System.out.printf("Basic operations: %s\n" +
+                            "Elapsed time: %s ms\n", basicOperation, elapsedTime);
+
+                    log(arrCopy, activeFile, elapsedTime, "count sort", true, 0, 0);
+
                     break mainLoop;
                 case 10:
                     System.out.println("Returning to main menu");
@@ -914,14 +931,14 @@ public class Main {
         quickSort(array, partition + 1, right);
     }
 
-    // TODO verify that the basic operation incrementations are valid for this and add this to the run all please
-    // standard implementation of a counting sort alogrithm
+    // standard implementation of a counting sort algorithm
+    // should have 2n basic operations because it goes through the list twice.
     void countSort(int[] arr) {
         // find the max of the array
         int max = 0;
 
-        for(int i = 0; i < arr.length; i++) {
-            max = Math.max(max, arr[i]);
+        for (int k : arr) {
+            max = Math.max(max, k);
         }
 
         // this is the list of number 0-n that is used to sort
@@ -945,6 +962,38 @@ public class Main {
                 i++;
             }
         }
+    }
+
+    void radixSort(int[] arr) {
+        // Create 'buckets' of digits 0-9
+        ArrayList<Integer>[] buckets = new ArrayList[10];
+
+        for (int i = 0; i < 10; i++) {
+            buckets[i] = new ArrayList<>();
+        }
+
+        // find the max of the array
+        int max = 0, maxLength = 0;
+
+        for (int k : arr) {
+            max = Math.max(max, k);
+        }
+
+        maxLength = (max +"").length();
+
+        for(int i = 0; i <= maxLength; i++) {
+            // clear the buckets for the sort
+            for (int j = 0; j < 10; j++) {
+                buckets[j].clear();
+            }
+
+            for(int j: arr) {
+                // find the 
+                buckets[(j/(int)Math.pow(10, i))%10].add(j);
+            }
+
+        }
+
     }
 
     // standard selection search
