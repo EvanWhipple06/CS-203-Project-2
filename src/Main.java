@@ -326,8 +326,10 @@ public class Main {
                     4) Merge sort
                     5) Quick sort
                     6) Heap sort
-                    7) Run all
-                    8) Return to Main Menu
+                    7) Count sort
+                    8) Radix sort
+                    9) Run all
+                    10) Return to Main Menu
                     """, activeFile.isEmpty() ? "[None selected]" : activeFile);
 
             // validate user input
@@ -480,6 +482,31 @@ public class Main {
                     break mainLoop;
                 case 7:
                     try {
+                    arr = readArrayFromFile(activeFile);
+                } catch (Exception ex) {
+                    // if it fails report the error
+                    System.out.println("Error reading file into array");
+                    break;
+                }
+
+                    // track the time elapsed
+                    startTime = System.nanoTime();
+
+                    countSort(arr);
+
+                    // track basic operations and elapsed time
+                    endTime = System.nanoTime();
+                    elapsedTime = (endTime - startTime) / 1_000_000.0;
+                    System.out.printf("Basic operations: %s\n" +
+                            "Elapsed time: %s ms\n", basicOperation, elapsedTime);
+
+                    log(arr, activeFile, elapsedTime, "count sort", true, 0, 0);
+
+                    break mainLoop;
+                case 8:
+                    break;
+                case 9:
+                    try {
                         arr = readArrayFromFile(activeFile);
                     } catch (Exception ex) {
                         // if it fails report the error
@@ -590,7 +617,7 @@ public class Main {
                     log(arrCopy, activeFile, elapsedTime, "heap sort", true, 0, 0);
 
                     break mainLoop;
-                case 8:
+                case 10:
                     System.out.println("Returning to main menu");
                     break mainLoop;
                 default:
@@ -885,6 +912,39 @@ public class Main {
         // recursive call to itself
         quickSort(array, left, partition - 1);
         quickSort(array, partition + 1, right);
+    }
+
+    // TODO verify that the basic operation incrementations are valid for this and add this to the run all please
+    // standard implementation of a counting sort alogrithm
+    void countSort(int[] arr) {
+        // find the max of the array
+        int max = 0;
+
+        for(int i = 0; i < arr.length; i++) {
+            max = Math.max(max, arr[i]);
+        }
+
+        // this is the list of number 0-n that is used to sort
+        int[] sortingArr = new int[max+1];
+
+        // track the amount of times each number occurs in the array
+        for(int i: arr) {
+            sortingArr[i]++;
+            basicOperation++;
+        }
+
+        // populate the return array, go from start of sortingArr to end printing each number the amount of times it occurs\
+        int i = 0, j = 0;
+        while(i < sortingArr.length) {
+            if(sortingArr[i] != 0) {
+                sortingArr[i]--;
+                arr[j] = i;
+                j++;
+                basicOperation++;
+            } else {
+                i++;
+            }
+        }
     }
 
     // standard selection search
