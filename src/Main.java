@@ -326,8 +326,10 @@ public class Main {
                     4) Merge sort
                     5) Quick sort
                     6) Heap sort
-                    7) Run all
-                    8) Return to Main Menu
+                    7) Count sort
+                    8) Radix sort
+                    9) Run all
+                    10) Return to Main Menu
                     """, activeFile.isEmpty() ? "[None selected]" : activeFile);
 
             // validate user input
@@ -487,6 +489,52 @@ public class Main {
                         break;
                     }
 
+                    // track the time elapsed
+                    startTime = System.nanoTime();
+
+                    countSort(arr);
+
+                    // track basic operations and elapsed time
+                    endTime = System.nanoTime();
+                    elapsedTime = (endTime - startTime) / 1_000_000.0;
+                    System.out.printf("Basic operations: %s\n" +
+                            "Elapsed time: %s ms\n", basicOperation, elapsedTime);
+
+                    log(arr, activeFile, elapsedTime, "count sort", true, 0, 0);
+
+                    break mainLoop;
+                case 8:
+                    try {
+                        arr = readArrayFromFile(activeFile);
+                    } catch (Exception ex) {
+                        // if it fails report the error
+                        System.out.println("Error reading file into array");
+                        break;
+                    }
+
+                    // track the time elapsed
+                    startTime = System.nanoTime();
+
+                    radixSort(arr);
+
+                    // track basic operations and elapsed time
+                    endTime = System.nanoTime();
+                    elapsedTime = (endTime - startTime) / 1_000_000.0;
+                    System.out.printf("Basic operations: %s\n" +
+                            "Elapsed time: %s ms\n", basicOperation, elapsedTime);
+
+                    log(arr, activeFile, elapsedTime, "radix sort", true, 0, 0);
+
+                    break mainLoop;
+                case 9:
+                    try {
+                        arr = readArrayFromFile(activeFile);
+                    } catch (Exception ex) {
+                        // if it fails report the error
+                        System.out.println("Error reading file into array");
+                        break;
+                    }
+
                     int[] arrCopy = Arrays.copyOf(arr, arr.length);
 
                     basicOperation = 0;
@@ -589,8 +637,42 @@ public class Main {
 
                     log(arrCopy, activeFile, elapsedTime, "heap sort", true, 0, 0);
 
+                    arrCopy = Arrays.copyOf(arr, arr.length);
+
+                    basicOperation = 0;
+
+                    // track the time elapsed
+                    startTime = System.nanoTime();
+
+                    countSort(arrCopy);
+
+                    // track basic operations and elapsed time
+                    endTime = System.nanoTime();
+                    elapsedTime = (endTime - startTime) / 1_000_000.0;
+                    System.out.printf("Basic operations: %s\n" +
+                            "Elapsed time: %s ms\n", basicOperation, elapsedTime);
+
+                    log(arrCopy, activeFile, elapsedTime, "count sort", true, 0, 0);
+
+                    arrCopy = Arrays.copyOf(arr, arr.length);
+
+                    basicOperation = 0;
+
+                    // track the time elapsed
+                    startTime = System.nanoTime();
+
+                    radixSort(arrCopy);
+
+                    // track basic operations and elapsed time
+                    endTime = System.nanoTime();
+                    elapsedTime = (endTime - startTime) / 1_000_000.0;
+                    System.out.printf("Basic operations: %s\n" +
+                            "Elapsed time: %s ms\n", basicOperation, elapsedTime);
+
+                    log(arrCopy, activeFile, elapsedTime, "radix sort", true, 0, 0);
+
                     break mainLoop;
-                case 8:
+                case 10:
                     System.out.println("Returning to main menu");
                     break mainLoop;
                 default:
@@ -887,6 +969,82 @@ public class Main {
         quickSort(array, partition + 1, right);
     }
 
+    // standard implementation of a counting sort algorithm
+    // should have 2n basic operations because it goes through the list twice.
+    void countSort(int[] arr) {
+        // find the max of the array
+        int max = 0;
+
+        for (int k : arr) {
+            max = Math.max(max, k);
+        }
+
+        // this is the list of number 0-n that is used to sort
+        int[] sortingArr = new int[max+1];
+
+        // track the amount of times each number occurs in the array
+        for(int i: arr) {
+            sortingArr[i]++;
+            basicOperation++;
+        }
+
+        // populate the return array, go from start of sortingArr to end printing each number the amount of times it occurs\
+        int i = 0, j = 0;
+        while(i < sortingArr.length) {
+            if(sortingArr[i] != 0) {
+                sortingArr[i]--;
+                arr[j] = i;
+                j++;
+                basicOperation++;
+            } else {
+                i++;
+            }
+        }
+    }
+
+    void radixSort(int[] arr) {
+        // Create 'buckets' of digits 0-9
+        ArrayList<Integer>[] buckets = new ArrayList[10];
+
+        for (int i = 0; i < 10; i++) {
+            buckets[i] = new ArrayList<>();
+        }
+
+        // find the max of the array
+        int max = 0, maxLength = 0;
+
+        for (int k : arr) {
+            max = Math.max(max, k);
+        }
+
+        maxLength = (max +"").length();
+
+        for(int i = 0; i <= maxLength; i++) {
+            // clear the buckets for the sort
+            for (int j = 0; j < 10; j++) {
+                buckets[j].clear();
+            }
+
+            for(int j: arr) {
+                basicOperation++;
+                // find the value at the ones, tens, hundreds etc, and then put the number into that bucket
+                buckets[(j/(int)Math.pow(10, i))%10].add(j);
+            }
+
+            for(int j = 0, k = 0; j < arr.length; j++) {
+                basicOperation++;
+
+                // if bucket is empty move to the next bucket
+                if(buckets[k].isEmpty()) {k++;}
+
+                // take the first number from the bucket and add it back to the original array starting at the start, then remove the value from the bucket
+                arr[j] = buckets[k].getFirst();
+                buckets[k].removeFirst();
+            }
+        }
+
+    }
+
     // standard selection search
     int selectionSearch(int[] arr, int value, boolean sorted) {
         // iterate through array and if the value at index i = value return the index, if sorted and arr[i] > value stop early. If not found return -1
@@ -919,18 +1077,6 @@ public class Main {
             return binarySearch(arr, value, left, middleIndex);
         }
     }
-
-
-
-
-
-//    // Swaps two elements and counts it as one move
-//    private static void swap(int[] a, int i, int j) {
-//        int temp = a[i];
-//        a[i] = a[j];
-//        a[j] = temp;
-//        moves++;
-//    }
 
     // ----- Selection Sort: always Theta(n^2) comparisons -----
     public static void selectionSort(int[] a) {
