@@ -1017,9 +1017,11 @@ public class Main {
             max = Math.max(max, k);
         }
 
-        maxLength = (max +"").length();
+        maxLength = (max + "").length();
 
-        for(int i = 0; i <= maxLength; i++) {
+        for(int i = 0; i < maxLength; i++) {
+            int exponent = (int) Math.pow(10, i);
+
             // clear the buckets for the sort
             for (int j = 0; j < 10; j++) {
                 buckets[j].clear();
@@ -1028,21 +1030,19 @@ public class Main {
             for(int j: arr) {
                 basicOperation++;
                 // find the value at the ones, tens, hundreds etc, and then put the number into that bucket
-                buckets[(j/(int)Math.pow(10, i))%10].add(j);
+                buckets[(j/exponent)%10].add(j);
             }
 
-            for(int j = 0, k = 0; j < arr.length; j++) {
+            for(int j = 0, k = 0, l = 0; j < arr.length; j++, l++) {
                 basicOperation++;
 
                 // if bucket is empty move to the next bucket
-                if(buckets[k].isEmpty()) {k++;}
+                if(buckets[k].size() - 1 < l) {k++;l = 0;}
 
                 // take the first number from the bucket and add it back to the original array starting at the start, then remove the value from the bucket
-                arr[j] = buckets[k].getFirst();
-                buckets[k].removeFirst();
+                arr[j] = buckets[k].get(l);
             }
         }
-
     }
 
     // standard selection search
