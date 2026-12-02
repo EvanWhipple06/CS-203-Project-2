@@ -482,12 +482,12 @@ public class Main {
                     break mainLoop;
                 case 7:
                     try {
-                    arr = readArrayFromFile(activeFile);
-                } catch (Exception ex) {
-                    // if it fails report the error
-                    System.out.println("Error reading file into array");
-                    break;
-                }
+                        arr = readArrayFromFile(activeFile);
+                    } catch (Exception ex) {
+                        // if it fails report the error
+                        System.out.println("Error reading file into array");
+                        break;
+                    }
 
                     // track the time elapsed
                     startTime = System.nanoTime();
@@ -504,7 +504,28 @@ public class Main {
 
                     break mainLoop;
                 case 8:
-                    break;
+                    try {
+                        arr = readArrayFromFile(activeFile);
+                    } catch (Exception ex) {
+                        // if it fails report the error
+                        System.out.println("Error reading file into array");
+                        break;
+                    }
+
+                    // track the time elapsed
+                    startTime = System.nanoTime();
+
+                    radixSort(arr);
+
+                    // track basic operations and elapsed time
+                    endTime = System.nanoTime();
+                    elapsedTime = (endTime - startTime) / 1_000_000.0;
+                    System.out.printf("Basic operations: %s\n" +
+                            "Elapsed time: %s ms\n", basicOperation, elapsedTime);
+
+                    log(arr, activeFile, elapsedTime, "radix sort", true, 0, 0);
+
+                    break mainLoop;
                 case 9:
                     try {
                         arr = readArrayFromFile(activeFile);
@@ -632,6 +653,23 @@ public class Main {
                             "Elapsed time: %s ms\n", basicOperation, elapsedTime);
 
                     log(arrCopy, activeFile, elapsedTime, "count sort", true, 0, 0);
+
+                    arrCopy = Arrays.copyOf(arr, arr.length);
+
+                    basicOperation = 0;
+
+                    // track the time elapsed
+                    startTime = System.nanoTime();
+
+                    radixSort(arrCopy);
+
+                    // track basic operations and elapsed time
+                    endTime = System.nanoTime();
+                    elapsedTime = (endTime - startTime) / 1_000_000.0;
+                    System.out.printf("Basic operations: %s\n" +
+                            "Elapsed time: %s ms\n", basicOperation, elapsedTime);
+
+                    log(arrCopy, activeFile, elapsedTime, "radix sort", true, 0, 0);
 
                     break mainLoop;
                 case 10:
@@ -988,10 +1026,21 @@ public class Main {
             }
 
             for(int j: arr) {
-                // find the 
+                basicOperation++;
+                // find the value at the ones, tens, hundreds etc, and then put the number into that bucket
                 buckets[(j/(int)Math.pow(10, i))%10].add(j);
             }
 
+            for(int j = 0, k = 0; j < arr.length; j++) {
+                basicOperation++;
+
+                // if bucket is empty move to the next bucket
+                if(buckets[k].isEmpty()) {k++;}
+
+                // take the first number from the bucket and add it back to the original array starting at the start, then remove the value from the bucket
+                arr[j] = buckets[k].getFirst();
+                buckets[k].removeFirst();
+            }
         }
 
     }
