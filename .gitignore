@@ -1,3 +1,6 @@
+/benchmark-inputs
+/results.csv
+
 # IntelliJ IDEA
 .idea/
 *.iml
