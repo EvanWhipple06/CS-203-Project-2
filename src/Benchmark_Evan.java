@@ -38,7 +38,7 @@ import java.util.Set;
 public class Benchmark_Evan {
 
     private static final int[] SIZES = {
-            100_000, 500_000, 1_000_000, 2_500_000, 5_000_000
+            100_000, 250_000, 500_000, 1_000_000, 2_500_000
     };
 
     private static final String[] SORTS = {
