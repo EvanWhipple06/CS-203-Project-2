@@ -19,7 +19,7 @@ import java.util.Random;
 
 public class Benchmark {
     // input sizes to test (edit to change which n values are run)
-    static final int[] SIZES = {100, 500, 1000, 5000, 10000, 50000, 100000};
+    static final int[] SIZES = {100_000, 250_000, 500_000, 1_000_000, 2_500_000};
 
     // input orderings used for the sorts
     static final String[] CASES = {"random", "ascending", "descending"};

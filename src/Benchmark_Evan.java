@@ -6,6 +6,8 @@
  * Benchmark_Evan.java
  *
  * Runs all eight sorting algorithms and both searching algorithms from Main.
+ * Quick Sort best-case input is specially constructed for its first-pivot
+ * Lomuto partition and validated before every run.
  * Input files are saved in benchmark-inputs/ and results are appended to
  * Benchmark_Evan_Results.csv.
  *
@@ -275,27 +277,38 @@ public class Benchmark_Evan {
     }
 
     /*
-     * Creates the median-first arrangement needed by this particular Quick Sort.
-     * Each partition's first value is the median of that subarray, producing
-     * approximately equal left and right partitions.
+     * Builds and validates a best-case ordering specifically for Main's
+     * first-element Lomuto partition. Lomuto moves the pivot to the position
+     * of the LAST value <= the pivot, so the left subtree's intended root must
+     * be emitted last before partitioning. The rotated helper does that.
      */
     private static int[] loadOrCreateQuickBest(int n) throws IOException {
         Path file = Path.of(INPUT_DIR, "n" + n + "-quick-best.txt");
 
+        // Compare the entire saved input with the canonical corrected ordering.
+        // This prevents an older, same-length but incorrect generator file from
+        // silently being reused.
+        int[] expected = new int[n];
+        int[] next = {0};
+        fillMedianFirst(expected, 0, n - 1, next);
+
         if (Files.exists(file)) {
             try {
-                return readCommaSeparatedInput(file, n);
+                int[] existing = readCommaSeparatedInput(file, n);
+                if (Arrays.equals(existing, expected)) {
+                    System.out.println("Validated existing Quick Sort best-case input: " + file.getFileName());
+                    return existing;
+                }
+                System.out.println("Existing Quick Sort best-case input was incorrect; regenerating " + file.getFileName());
             } catch (IOException invalidOrIncompleteFile) {
-                // Regenerate a truncated file left behind by an interrupted run.
-                Files.delete(file);
+                System.out.println("Existing Quick Sort best-case input was invalid; regenerating " + file.getFileName());
             }
+            Files.delete(file);
         }
 
-        int[] data = new int[n];
-        int[] next = {0};
-        fillMedianFirst(data, 0, n - 1, next);
-        saveInput(data, file);
-        return data;
+        saveInput(expected, file);
+        System.out.println("Generated validated Quick Sort best-case input: " + file.getFileName());
+        return expected;
     }
 
     private static void fillMedianFirst(int[] data, int low, int high, int[] next) {
@@ -306,8 +319,27 @@ public class Benchmark_Evan {
         int middle = low + (high - low) / 2;
         data[next[0]++] = middle;
 
-        fillMedianFirst(data, low, middle - 1, next);
+        // Lomuto swaps the pivot with the final value <= pivot. Put the
+        // intended left-subtree root at the end so it becomes that subarray's
+        // first element after the partition.
+        fillMedianFirstRotated(data, low, middle - 1, next);
+
+        // The right side retains its relative positions after the pivot swap.
         fillMedianFirst(data, middle + 1, high, next);
+    }
+
+    private static void fillMedianFirstRotated(int[] data, int low, int high, int[] next) {
+        if (low > high) {
+            return;
+        }
+
+        int middle = low + (high - low) / 2;
+
+        // Emit the left subtree in rotated form, the right subtree normally,
+        // then this subtree's root at the end.
+        fillMedianFirstRotated(data, low, middle - 1, next);
+        fillMedianFirst(data, middle + 1, high, next);
+        data[next[0]++] = middle;
     }
 
     private static void saveInput(int[] data, Path file) throws IOException {
