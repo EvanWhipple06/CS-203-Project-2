@@ -1,3 +1,7 @@
+/benchmark-inputs
+/results.csv
+/Benchmark_Evan_Results.csv
+
 # IntelliJ IDEA
 .idea/
 *.iml
@@ -31,3 +35,4 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+src/Benchmark_Evan_experimental.java
