@@ -1,581 +1,727 @@
 /*
- * Name: Austyn Streeter, Evan Whipple
+ * Name: Evan Whipple
  * Course: CS203
  * Term: Fall 26
- * Project Activity #2
  *
- * Benchmark.java:
- * Tests every sorting and searching algorithm using
- * best, average, and worst case scenarios.
+ * Benchmark_Evan.java
  *
- * One random input file is generated per input size.
- * All test cases use the same original numbers.
+ * Runs all eight sorting algorithms and both searching algorithms from Main.
+ * Input files are saved in benchmark-inputs/ and results are appended to
+ * Benchmark_Evan_Results.csv.
  *
- * Compile with Main.java, then run:
- * javac Main.java Benchmark_Evan.java
- * java Benchmark_Evan
+ * Compile:
+ *   javac Main.java Benchmark_Evan.java
  *
- * This code has been updated with ChatGPT to include the last two sort functions and to have the correct N sizes for testing
- * This was done by Evan because he could not access the updated benchmark code from austyn
+ * Run:
+ *   java -Xss16m Benchmark_Evan
+ *
+ * In an IDE, put -Xss16m in the run configuration's VM options.
  */
 
-import java.io.*;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
-import java.util.Locale;
-import java.util.Random;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 
 public class Benchmark_Evan {
 
-    // Input sizes
-    static final int[] SIZES = {
-            1000, 5000, 10000,
-            100000, 500000, 1000000,
-            2500000, 5000000
+    private static final int[] SIZES = {
+            100_000, 500_000, 1_000_000, 2_500_000, 5_000_000
     };
 
-    // Sorting algorithms
-    static final String[] SORTS = {
-            "selection", "bubble", "insertion",
-            "merge", "quick", "heap", "count", "radix"
+    private static final String[] SORTS = {
+            "selection", "bubble", "insertion", "merge",
+            "quick", "heap", "count", "radix"
     };
 
-    // Sorting test cases
-    static final String[] CASES = {
-            "best", "average", "worst"
+    private static final String[] SEARCHES = {
+            "selection-search", "binary-search"
     };
 
-    // Number of average searches
-    static final int SEARCH_REPEATS = 1000;
+    private static final long SEED = 203L;
+    private static final String INPUT_DIR = "benchmark-inputs";
+    private static final String RESULTS_FILE = "Benchmark_Evan_Results.csv";
 
-    // Fixed random seed
-    static final long SEED = 203;
+    private static final String CSV_HEADER =
+            "type,algorithm,case,n,actual_operations,predicted_operations," +
+            "time_ms,status,correct,failure_reason,attempt";
 
-    // Input directory
-    static final String INPUT_DIR = "benchmark-inputs";
+    private static final int TOTAL_TESTS = 150;
 
+    private static volatile int processedTests = 0;
+    private static volatile String currentTest = "Preparing benchmark";
+    private static volatile long currentTestStart = 0L;
+    private static volatile boolean progressRunning = false;
 
-    public static void main(String[] args) throws InterruptedException {
+    private static final Set<String> completedKeys = new HashSet<>();
+    private static final Map<String, Integer> attemptNumbers = new HashMap<>();
 
-        Thread worker = new Thread(
-                null,
-                Benchmark_Evan::runAll,
-                "benchmark",
-                256L * 1024 * 1024
-        );
-
-        worker.start();
-        worker.join();
+    public static void main(String[] args) {
+        // This is the main benchmark thread. Set -Xss16m in the JVM options.
+        runAll();
     }
 
+    private static void runAll() {
+        Path inputDirectory = Path.of(INPUT_DIR);
+        Path resultsPath = Path.of(RESULTS_FILE);
 
-    // Runs the entire benchmark, resuming any tests already completed.
-    static void runAll() {
+        try {
+            Files.createDirectories(inputDirectory);
+            loadPreviousResults(resultsPath);
 
-        Main m = new Main();
+            try (BufferedWriter csv = openResultsFile(resultsPath)) {
+                warmUp();
 
-        new File(INPUT_DIR).mkdirs();
+                startProgressReporter();
 
-        warmUp(m);
+                System.out.println("Starting/resuming benchmark.");
+                System.out.println("Input files: " + inputDirectory.toAbsolutePath());
+                System.out.println("Results: " + resultsPath.toAbsolutePath());
+                System.out.println("Planned tests: " + TOTAL_TESTS);
+                System.out.println("Quick Sort worst case uses ascending input.");
+                System.out.println("Predicted Quick Sort worst-case comparisons are stored separately.");
+                System.out.println("WARNING: quadratic algorithms at 2.5m and 5m may take an extremely long time.");
 
-        File resultsFile = new File("results.csv");
-        Set<String> completed = loadCompletedResults(resultsFile);
-        boolean writeHeader = !resultsFile.exists() || resultsFile.length() == 0;
-
-        System.out.println("Previously completed tests: " + completed.size());
-
-        try (PrintWriter out = new PrintWriter(
-                new BufferedWriter(new FileWriter(resultsFile, true)))) {
-
-            if (writeHeader) {
-                out.println(
-                        "type,algorithm,case,n,operations,time_ms,sorted_ok,status"
-                );
-                out.flush();
-            }
-
-            for (int n : SIZES) {
-
-                System.out.println("Starting n = " + n);
-
-                // Reuse the existing input file when resuming.
-                String fileName = INPUT_DIR + "/n" + n + "-random.txt";
-                File inputFile = new File(fileName);
-
-                if (!inputFile.exists()) {
-                    int[] generated = makeInput(n);
-                    saveInput(generated, fileName);
+                for (int n : SIZES) {
+                    runSize(n, csv);
                 }
 
-                // Load the exact same dataset used by previous runs.
-                int[] randomData = loadInput(fileName, n);
+                progressRunning = false;
+                printProgressLine();
+                System.out.println();
 
-                // Create best and worst arrangements.
-                int[] ascending = Arrays.copyOf(randomData, n);
-                Arrays.sort(ascending);
-
-                int[] descending = makeDescending(ascending);
-
-                // Run every sorting algorithm on all three cases.
-                // Completed tests are skipped; previously skipped tests are rerun.
-                for (String sortName : SORTS) {
-                    for (String caseName : CASES) {
-
-                        int[] data;
-
-                        switch (caseName) {
-                            case "best":
-                                data = ascending;
-                                break;
-                            case "average":
-                                data = randomData;
-                                break;
-                            case "worst":
-                                data = descending;
-                                break;
-                            default:
-                                throw new IllegalArgumentException(
-                                        "Unknown case: " + caseName
-                                );
-                        }
-
-                        runSort(m, out, sortName, caseName, data, completed);
-                    }
-                }
-
-                // Run sequential and binary searches.
-                runSearches(m, out, randomData, completed);
-
-                out.flush();
-                System.out.println("Finished n = " + n);
+                System.out.println("Benchmark session finished.");
+                System.out.println("Completed tests recorded: " + completedKeys.size());
+                System.out.println("Results saved to: " + resultsPath.toAbsolutePath());
+            } finally {
+                progressRunning = false;
             }
 
-            System.out.println("Benchmark complete.");
-
-        } catch (IOException e) {
-            System.out.println("Benchmark failed: " + e);
+        } catch (IOException ex) {
+            System.err.println("Benchmark could not continue: " + safeText(ex.toString()));
         }
     }
 
-    // Creates a unique key for each benchmark combination.
-    static String resultKey(String type, String algorithm, String caseName, int n) {
+    private static BufferedWriter openResultsFile(Path path) throws IOException {
+        boolean needsHeader = !Files.exists(path) || Files.size(path) == 0;
+
+        if (!needsHeader) {
+            try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+                String existingHeader = reader.readLine();
+                if (!CSV_HEADER.equals(existingHeader)) {
+                    throw new IOException(
+                            "The existing results CSV has a different format. " +
+                            "Rename it or move it before starting this benchmark."
+                    );
+                }
+            }
+        }
+
+        BufferedWriter writer = Files.newBufferedWriter(
+                path,
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.APPEND
+        );
+
+        if (needsHeader) {
+            writer.write(CSV_HEADER);
+            writer.newLine();
+            writer.flush();
+        }
+
+        return writer;
+    }
+
+    /*
+     * Each test attempt writes an INCOMPLETE row before it begins, then writes
+     * a second row with its final status. This is append-only, so an interrupted
+     * attempt remains in the CSV when a later attempt is made.
+     */
+    private static void loadPreviousResults(Path path) throws IOException {
+        completedKeys.clear();
+        attemptNumbers.clear();
+
+        if (!Files.exists(path) || Files.size(path) == 0) {
+            return;
+        }
+
+        try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            String line = reader.readLine(); // header
+            while ((line = reader.readLine()) != null) {
+                if (line.isBlank()) {
+                    continue;
+                }
+
+                // The first four fields never contain commas. Failure text is sanitized.
+                String[] fields = line.split(",", -1);
+                if (fields.length < 11) {
+                    continue; // ignore a truncated final CSV line
+                }
+
+                String key = makeKey(fields[0], fields[1], fields[2], fields[3]);
+
+                if ("COMPLETE".equals(fields[7])) {
+                    completedKeys.add(key);
+                }
+
+                try {
+                    int attempt = Integer.parseInt(fields[10]);
+                    attemptNumbers.put(key, Math.max(attemptNumbers.getOrDefault(key, 0), attempt));
+                } catch (NumberFormatException ignored) {
+                    // A malformed/truncated attempt field is ignored.
+                }
+            }
+        }
+    }
+
+    private static String makeKey(String type, String algorithm, String caseName, String n) {
         return type + "|" + algorithm + "|" + caseName + "|" + n;
     }
 
-    // Reads results.csv and identifies tests that genuinely completed.
-    static Set<String> loadCompletedResults(File resultsFile) {
-        Set<String> completed = new HashSet<>();
+    private static void runSize(int n, BufferedWriter csv) throws IOException {
+        System.out.println();
+        System.out.println("Preparing input files for n = " + n);
 
-        if (!resultsFile.exists()) {
-            return completed;
-        }
+        // Shared ascending input: best case for seven sorts, worst case for this Quick Sort.
+        int[] ascending = loadOrCreateInput("ascending", n);
 
-        try (BufferedReader reader = new BufferedReader(
-                new FileReader(resultsFile))) {
-
-            String line;
-            boolean firstLine = true;
-
-            while ((line = reader.readLine()) != null) {
-                if (firstLine) {
-                    firstLine = false;
-                    if (line.startsWith("type,algorithm,")) {
-                        continue;
-                    }
-                }
-
-                String[] fields = line.split(",", -1);
-
-                if (fields.length < 8 || !"COMPLETED".equals(fields[7])) {
-                    continue;
-                }
-
-                String type = fields[0];
-                String algorithm = fields[1];
-                String caseName = fields[2];
-
-                int n;
-                try {
-                    n = Integer.parseInt(fields[3]);
-                } catch (NumberFormatException e) {
-                    continue;
-                }
-
-                // A sort is complete only if its output passed validation.
-                if ("sort".equals(type) && !"true".equalsIgnoreCase(fields[6])) {
-                    continue;
-                }
-
-                if ("sort".equals(type) || "search".equals(type)) {
-                    completed.add(resultKey(type, algorithm, caseName, n));
-                }
+        // Seven non-Quick sorts use ascending for their best case.
+        for (String sort : SORTS) {
+            if (!"quick".equals(sort)) {
+                runSortTest(csv, sort, "best", n, ascending, null);
             }
-
-        } catch (IOException e) {
-            System.out.println("Could not read previous results: " + e);
         }
 
-        return completed;
+        // Quick Sort has its own specially constructed balanced-pivot best-case input.
+        int[] quickBest = loadOrCreateQuickBest(n);
+        runSortTest(csv, "quick", "best", n, quickBest, null);
+
+        // All algorithms use the exact same random file for their average-case test.
+        int[] random = loadOrCreateInput("random", n);
+        for (String sort : SORTS) {
+            runSortTest(csv, sort, "average", n, random, null);
+        }
+        random = null;
+
+        // Seven non-Quick sorts use descending input for their worst case.
+        int[] descending = loadOrCreateInput("descending", n);
+        for (String sort : SORTS) {
+            if (!"quick".equals(sort)) {
+                runSortTest(csv, sort, "worst", n, descending, null);
+            }
+        }
+        descending = null;
+
+        // First-element Lomuto Quick Sort has its worst case on ascending distinct values.
+        runSortTest(
+                csv,
+                "quick",
+                "worst",
+                n,
+                ascending,
+                ((long) n * (n - 1L)) / 2L
+        );
+
+        // Search tests reuse the same ascending input file.
+        runSearchTests(csv, n, ascending);
+
+        System.out.println("Finished scheduling tests for n = " + n);
     }
 
+    private static int[] loadOrCreateInput(String kind, int n) throws IOException {
+        Path file = Path.of(INPUT_DIR, "n" + n + "-" + kind + ".txt");
 
-    // Generates random integers between 0 and n-1
-    // Repeated values are allowed
-    static int[] makeInput(int n) {
+        if (Files.exists(file)) {
+            try {
+                return readCommaSeparatedInput(file, n);
+            } catch (IOException invalidOrIncompleteFile) {
+                // A previous run may have been interrupted while creating this input.
+                Files.delete(file);
+            }
+        }
 
-        int[] a = new int[n];
-
-        Random r = new Random(SEED + n);
+        int[] data = new int[n];
+        Random random = new Random(SEED + n);
 
         for (int i = 0; i < n; i++) {
-            a[i] = r.nextInt(n);
+            switch (kind) {
+                case "ascending":
+                    data[i] = i;
+                    break;
+                case "descending":
+                    data[i] = n - 1 - i;
+                    break;
+                case "random":
+                    data[i] = random.nextInt(n);
+                    break;
+                default:
+                    throw new IllegalArgumentException("Unknown input kind: " + kind);
+            }
         }
 
-        return a;
+        saveInput(data, file);
+        return data;
     }
 
+    /*
+     * Creates the median-first arrangement needed by this particular Quick Sort.
+     * Each partition's first value is the median of that subarray, producing
+     * approximately equal left and right partitions.
+     */
+    private static int[] loadOrCreateQuickBest(int n) throws IOException {
+        Path file = Path.of(INPUT_DIR, "n" + n + "-quick-best.txt");
 
-    // Creates descending order from an ascending array
-    static int[] makeDescending(int[] ascending) {
-
-        int[] a = new int[ascending.length];
-
-        for (int i = 0; i < ascending.length; i++) {
-
-            a[i] = ascending[ascending.length - 1 - i];
+        if (Files.exists(file)) {
+            try {
+                return readCommaSeparatedInput(file, n);
+            } catch (IOException invalidOrIncompleteFile) {
+                // Regenerate a truncated file left behind by an interrupted run.
+                Files.delete(file);
+            }
         }
 
-        return a;
+        int[] data = new int[n];
+        int[] next = {0};
+        fillMedianFirst(data, 0, n - 1, next);
+        saveInput(data, file);
+        return data;
     }
 
+    private static void fillMedianFirst(int[] data, int low, int high, int[] next) {
+        if (low > high) {
+            return;
+        }
 
-    // Saves an array as comma-separated integers
-    static void saveInput(int[] a, String fileName)
-            throws IOException {
+        int middle = low + (high - low) / 2;
+        data[next[0]++] = middle;
 
-        try (BufferedWriter w = new BufferedWriter(
-                new FileWriter(fileName))) {
+        fillMedianFirst(data, low, middle - 1, next);
+        fillMedianFirst(data, middle + 1, high, next);
+    }
 
-            for (int i = 0; i < a.length; i++) {
+    private static void saveInput(int[] data, Path file) throws IOException {
+        try (BufferedWriter writer = Files.newBufferedWriter(
+                file, StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
 
-                if (i != 0) {
-                    w.write(",");
+            for (int i = 0; i < data.length; i++) {
+                if (i > 0) {
+                    writer.write(',');
                 }
-
-                w.write(Integer.toString(a[i]));
+                writer.write(Integer.toString(data[i]));
             }
         }
     }
 
+    /*
+     * Reads the comma-separated format used by Main.readArrayFromFile without
+     * creating a huge String and String[] for multi-million-element inputs.
+     */
+    private static int[] readCommaSeparatedInput(Path file, int expectedSize) throws IOException {
+        int[] result = new int[expectedSize];
+        int count = 0;
+        int value = 0;
+        boolean hasDigit = false;
 
-    // Loads the exact dataset from the input file
-    static int[] loadInput(String fileName, int n)
-            throws IOException {
-
-        int[] a = new int[n];
-
-        try (BufferedInputStream in =
-                     new BufferedInputStream(
-                             new FileInputStream(fileName))) {
-
-            int index = 0;
-            int value = 0;
-            boolean reading = false;
-
-            int c;
-
-            while ((c = in.read()) != -1) {
-
-                if (c >= '0' && c <= '9') {
-
-                    value = value * 10 + (c - '0');
-                    reading = true;
-
-                } else if (reading) {
-
-                    if (index >= n) {
-                        throw new IOException("Too many input values.");
+        try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            int ch;
+            while ((ch = reader.read()) != -1) {
+                if (ch >= '0' && ch <= '9') {
+                    hasDigit = true;
+                    value = value * 10 + (ch - '0');
+                } else if (ch == ',' || Character.isWhitespace(ch)) {
+                    if (hasDigit) {
+                        if (count >= expectedSize) {
+                            throw new IOException("Input file contains more than " + expectedSize + " values: " + file);
+                        }
+                        result[count++] = value;
+                        value = 0;
+                        hasDigit = false;
                     }
-
-                    a[index++] = value;
-                    value = 0;
-                    reading = false;
+                } else {
+                    throw new IOException("Invalid character in input file " + file + ": " + (char) ch);
                 }
-            }
-
-            if (reading) {
-
-                if (index >= n) {
-                    throw new IOException("Too many input values.");
-                }
-
-                a[index++] = value;
-            }
-
-            if (index != n) {
-
-                throw new IOException(
-                        "Expected " + n + " values, found " + index
-                );
             }
         }
 
-        return a;
-    }
-
-
-    // Calls the selected sorting algorithm
-    static int[] sortByName(Main m, String name, int[] a) {
-
-        switch (name) {
-
-            case "selection":
-                Main.selectionSort(a);
-                return a;
-
-            case "bubble":
-                Main.bubbleSort(a);
-                return a;
-
-            case "insertion":
-                Main.insertionSort(a);
-                return a;
-
-            case "merge":
-                return m.mergeSort(a, 0, a.length);
-
-            case "quick":
-                m.quickSort(a, 0, a.length - 1);
-                return a;
-
-            case "heap":
-                Main.heapSort(a);
-                return a;
-
-            case "count":
-                m.countSort(a);
-                return a;
-
-            case "radix":
-                m.radixSort(a);
-                return a;
-
-            default:
-                throw new IllegalArgumentException(
-                        "Unknown sort: " + name
-                );
+        if (hasDigit) {
+            if (count >= expectedSize) {
+                throw new IOException("Input file contains more than " + expectedSize + " values: " + file);
+            }
+            result[count++] = value;
         }
+
+        if (count != expectedSize) {
+            throw new IOException(
+                    "Input file has " + count + " values, expected " + expectedSize + ": " + file
+            );
+        }
+
+        return result;
     }
 
+    private static void runSortTest(
+            BufferedWriter csv,
+            String sortName,
+            String caseName,
+            int n,
+            int[] source,
+            Long predictedOperations
+    ) throws IOException {
 
-    // Verifies that the resulting array is sorted
-    static boolean isSorted(int[] a) {
+        String key = makeKey("sort", sortName, caseName, Integer.toString(n));
+        String description = "SORT " + sortName + " | " + caseName + " | n=" + n;
 
-        for (int i = 1; i < a.length; i++) {
+        if (completedKeys.contains(key)) {
+            markProcessed(description + " (already complete; skipped)");
+            return;
+        }
 
-            if (a[i - 1] > a[i]) {
+        int attempt = attemptNumbers.getOrDefault(key, 0) + 1;
+        attemptNumbers.put(key, attempt);
+
+        appendRecord(csv, "sort", sortName, caseName, n,
+                0L, predictedOperations, 0.0, "INCOMPLETE", "", "Test started", attempt);
+
+        beginTest(description);
+
+        long operations = 0L;
+        long start = System.nanoTime();
+        double elapsedMs = 0.0;
+        String status = "INCOMPLETE";
+        String correct = "";
+        String reason = "";
+
+        try {
+            int[] working = Arrays.copyOf(source, source.length);
+            Main.basicOperation = 0;
+            start = System.nanoTime();
+
+            switch (sortName) {
+                case "selection":
+                    Main.selectionSort(working);
+                    break;
+                case "bubble":
+                    Main.bubbleSort(working);
+                    break;
+                case "insertion":
+                    Main.insertionSort(working);
+                    break;
+                case "merge":
+                    working = new Main().mergeSort(working, 0, working.length);
+                    break;
+                case "quick":
+                    new Main().quickSort(working, 0, working.length - 1);
+                    break;
+                case "heap":
+                    Main.heapSort(working);
+                    break;
+                case "count":
+                    new Main().countSort(working);
+                    break;
+                case "radix":
+                    new Main().radixSort(working);
+                    break;
+                default:
+                    throw new IllegalArgumentException("Unknown sort: " + sortName);
+            }
+
+            elapsedMs = (System.nanoTime() - start) / 1_000_000.0;
+            operations = Main.basicOperation;
+
+            boolean sorted = isSorted(working);
+            correct = Boolean.toString(sorted);
+
+            if (sorted) {
+                status = "COMPLETE";
+            } else {
+                reason = "Output failed sortedness validation";
+            }
+
+        } catch (StackOverflowError error) {
+            elapsedMs = (System.nanoTime() - start) / 1_000_000.0;
+            operations = Main.basicOperation;
+            reason = "StackOverflowError";
+        } catch (RuntimeException error) {
+            elapsedMs = (System.nanoTime() - start) / 1_000_000.0;
+            operations = Main.basicOperation;
+            reason = error.getClass().getSimpleName() + ": " + safeText(error.getMessage());
+        }
+
+        appendRecord(csv, "sort", sortName, caseName, n,
+                operations, predictedOperations, elapsedMs, status, correct, reason, attempt);
+
+        if ("COMPLETE".equals(status)) {
+            completedKeys.add(key);
+        }
+
+        finishTest(description, status, operations, elapsedMs, reason);
+    }
+
+    private static void runSearchTests(BufferedWriter csv, int n, int[] ascending) throws IOException {
+        Random random = new Random(SEED + n);
+        int averageTarget = random.nextInt(n);
+
+        runSearchTest(csv, "selection-search", "best", n, ascending, 0, 0);
+        runSearchTest(csv, "selection-search", "average", n, ascending, averageTarget, averageTarget);
+        runSearchTest(csv, "selection-search", "worst", n, ascending, n, -1);
+
+        runSearchTest(csv, "binary-search", "best", n, ascending, n / 2, n / 2);
+        runSearchTest(csv, "binary-search", "average", n, ascending, averageTarget, averageTarget);
+        runSearchTest(csv, "binary-search", "worst", n, ascending, n, -1);
+    }
+
+    private static void runSearchTest(
+            BufferedWriter csv,
+            String algorithm,
+            String caseName,
+            int n,
+            int[] ascending,
+            int target,
+            int expectedIndex
+    ) throws IOException {
+
+        String key = makeKey("search", algorithm, caseName, Integer.toString(n));
+        String description = "SEARCH " + algorithm + " | " + caseName + " | n=" + n;
+
+        if (completedKeys.contains(key)) {
+            markProcessed(description + " (already complete; skipped)");
+            return;
+        }
+
+        int attempt = attemptNumbers.getOrDefault(key, 0) + 1;
+        attemptNumbers.put(key, attempt);
+
+        appendRecord(csv, "search", algorithm, caseName, n,
+                0L, null, 0.0, "INCOMPLETE", "", "Test started", attempt);
+
+        beginTest(description);
+
+        long operations = 0L;
+        long start = System.nanoTime();
+        double elapsedMs = 0.0;
+        String status = "INCOMPLETE";
+        String correct = "";
+        String reason = "";
+
+        try {
+            Main.basicOperation = 0;
+            start = System.nanoTime();
+
+            int result;
+            Main main = new Main();
+
+            if ("selection-search".equals(algorithm)) {
+                result = main.selectionSearch(ascending, target, false);
+            } else {
+                result = main.binarySearch(ascending, target, 0, ascending.length);
+            }
+
+            elapsedMs = (System.nanoTime() - start) / 1_000_000.0;
+            operations = Main.basicOperation;
+
+            boolean foundExpected = result == expectedIndex;
+            correct = Boolean.toString(foundExpected);
+
+            if (foundExpected) {
+                status = "COMPLETE";
+            } else {
+                reason = "Search returned index " + result + "; expected " + expectedIndex;
+            }
+
+        } catch (StackOverflowError error) {
+            elapsedMs = (System.nanoTime() - start) / 1_000_000.0;
+            operations = Main.basicOperation;
+            reason = "StackOverflowError";
+        } catch (RuntimeException error) {
+            elapsedMs = (System.nanoTime() - start) / 1_000_000.0;
+            operations = Main.basicOperation;
+            reason = error.getClass().getSimpleName() + ": " + safeText(error.getMessage());
+        }
+
+        appendRecord(csv, "search", algorithm, caseName, n,
+                operations, null, elapsedMs, status, correct, reason, attempt);
+
+        if ("COMPLETE".equals(status)) {
+            completedKeys.add(key);
+        }
+
+        finishTest(description, status, operations, elapsedMs, reason);
+    }
+
+    private static boolean isSorted(int[] data) {
+        for (int i = 1; i < data.length; i++) {
+            if (data[i - 1] > data[i]) {
                 return false;
             }
         }
-
         return true;
     }
 
-
-    // Runs one sorting algorithm and records its results
-    static void runSort(
-            Main m,
-            PrintWriter out,
-            String sortName,
+    private static void appendRecord(
+            BufferedWriter csv,
+            String type,
+            String algorithm,
             String caseName,
-            int[] data,
-            Set<String> completed) {
+            int n,
+            long actualOperations,
+            Long predictedOperations,
+            double timeMs,
+            String status,
+            String correct,
+            String reason,
+            int attempt
+    ) throws IOException {
 
-        int n = data.length;
-        String key = resultKey("sort", sortName, caseName, n);
-
-        if (completed.contains(key)) {
-            System.out.println("  Already completed: sort," + sortName + "," + caseName + "," + n);
-            return;
-        }
-
-        int trials = n <= 10000 ? 3 : 1;
-
-        long totalNanos = 0;
-        long ops = 0;
-
-        boolean ok = true;
-
-        for (int t = 0; t < trials; t++) {
-
-            // Give each trial an identical copy
-            int[] copy = Arrays.copyOf(data, data.length);
-
-            Main.basicOperation = 0;
-
-            long start = System.nanoTime();
-
-            copy = sortByName(m, sortName, copy);
-
-            long end = System.nanoTime();
-
-            totalNanos += end - start;
-
-            ops = Main.basicOperation;
-
-            ok = ok && isSorted(copy);
-        }
-
-        double avgMs =
-                totalNanos / (double) trials / 1000000.0;
-
-        out.printf(
-                Locale.US,
-                "sort,%s,%s,%d,%d,%.4f,%b,%s%n",
-                sortName, caseName, n, ops, avgMs, ok,
-                ok ? "COMPLETED" : "FAILED_VALIDATION"
+        String predicted = predictedOperations == null ? "" : predictedOperations.toString();
+        String line = String.join(",",
+                type,
+                algorithm,
+                caseName,
+                Integer.toString(n),
+                Long.toString(actualOperations),
+                predicted,
+                String.format(Locale.US, "%.4f", timeMs),
+                status,
+                correct,
+                safeText(reason),
+                Integer.toString(attempt)
         );
-        out.flush();
 
-        if (ok) {
-            completed.add(key);
-        }
+        csv.write(line);
+        csv.newLine();
+        csv.flush();
     }
 
+    private static String safeText(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace(',', ';')
+                .replace('\n', ' ')
+                .replace('\r', ' ')
+                .replace('"', '\'');
+    }
 
-    // Warms up sorting algorithms before benchmarking
-    static void warmUp(Main m) {
+    private static void warmUp() {
+        System.out.println("Warming up algorithms...");
+        int[] sample = new int[2_000];
+        Random random = new Random(SEED);
 
-        int[] data = makeInput(2000);
+        for (int i = 0; i < sample.length; i++) {
+            sample[i] = random.nextInt(sample.length);
+        }
 
-        for (int round = 0; round < 3; round++) {
+        Main main = new Main();
+        for (int round = 0; round < 2; round++) {
+            for (String sort : SORTS) {
+                int[] copy = Arrays.copyOf(sample, sample.length);
+                Main.basicOperation = 0;
 
-            for (String sortName : SORTS) {
-
-                sortByName(
-                        m,
-                        sortName,
-                        Arrays.copyOf(data, data.length)
-                );
+                switch (sort) {
+                    case "selection": Main.selectionSort(copy); break;
+                    case "bubble": Main.bubbleSort(copy); break;
+                    case "insertion": Main.insertionSort(copy); break;
+                    case "merge": main.mergeSort(copy, 0, copy.length); break;
+                    case "quick": main.quickSort(copy, 0, copy.length - 1); break;
+                    case "heap": Main.heapSort(copy); break;
+                    case "count": main.countSort(copy); break;
+                    case "radix": main.radixSort(copy); break;
+                    default: throw new IllegalArgumentException(sort);
+                }
             }
         }
+
+        Main.basicOperation = 0;
+        System.out.println("Warm-up complete.");
     }
 
+    private static void startProgressReporter() {
+        progressRunning = true;
 
-    // Runs sequential and binary search tests
-    static void runSearches(
-            Main m,
-            PrintWriter out,
-            int[] original,
-            Set<String> completed) {
-
-        int n = original.length;
-
-        // Sequential search uses the original random array
-        int[] arr = original;
-
-        // Binary search uses a sorted copy
-        int[] sorted = Arrays.copyOf(original, n);
-
-        Arrays.sort(sorted);
-
-        Random r = new Random(SEED + n);
-
-        int[] randomTargets = new int[SEARCH_REPEATS];
-
-        for (int i = 0; i < SEARCH_REPEATS; i++) {
-
-            randomTargets[i] = r.nextInt(n);
-        }
-
-        // Sequential search
-        runSearchCase(
-                m, out, "sequential", "best",
-                arr, new int[]{arr[0]}, completed
-        );
-
-        runSearchCase(
-                m, out, "sequential", "average",
-                arr, randomTargets, completed
-        );
-
-        runSearchCase(
-                m, out, "sequential", "worst",
-                arr, new int[]{n}, completed
-        );
-
-        // Binary search
-        runSearchCase(
-                m, out, "binary", "best",
-                sorted, new int[]{sorted[n / 2]}, completed
-        );
-
-        runSearchCase(
-                m, out, "binary", "average",
-                sorted, randomTargets, completed
-        );
-
-        runSearchCase(
-                m, out, "binary", "worst",
-                sorted, new int[]{n}, completed
-        );
-    }
-
-
-    // Runs one search case and calculates average operations/time
-    static void runSearchCase(
-            Main m,
-            PrintWriter out,
-            String algo,
-            String caseName,
-            int[] arr,
-            int[] targets,
-            Set<String> completed) {
-
-        String key = resultKey("search", algo, caseName, arr.length);
-
-        if (completed.contains(key)) {
-            System.out.println("  Already completed: search," + algo + "," + caseName + "," + arr.length);
-            return;
-        }
-
-        long totalOps = 0;
-
-        long start = System.nanoTime();
-
-        for (int target : targets) {
-
-            Main.basicOperation = 0;
-
-            if (algo.equals("sequential")) {
-
-                m.selectionSearch(arr, target, false);
-
-            } else {
-
-                m.binarySearch(arr, target, 0, arr.length);
+        Thread reporter = new Thread(() -> {
+            while (progressRunning) {
+                printProgressLine();
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
             }
+        }, "benchmark-progress");
 
-            totalOps += Main.basicOperation;
-        }
+        reporter.setDaemon(true);
+        reporter.start();
+    }
 
-        long end = System.nanoTime();
+    private static synchronized void printProgressLine() {
+        long elapsedSeconds = currentTestStart == 0L
+                ? 0L
+                : (System.nanoTime() - currentTestStart) / 1_000_000_000L;
 
-        double avgOps =
-                totalOps / (double) targets.length;
+        double percent = processedTests * 100.0 / TOTAL_TESTS;
 
-        double avgMs =
-                (end - start) /
-                        (double) targets.length /
-                        1000000.0;
-
-        out.printf(
+        System.out.printf(
                 Locale.US,
-                "search,%s,%s,%d,%.2f,%.6f,n/a,COMPLETED%n",
-                algo, caseName, arr.length, avgOps, avgMs
+                "\rProgress: %d/%d (%.1f%%) | %s | current test: %ds",
+                processedTests,
+                TOTAL_TESTS,
+                percent,
+                currentTest,
+                elapsedSeconds
         );
-        out.flush();
-        completed.add(key);
+        System.out.flush();
+    }
+
+    private static void beginTest(String description) {
+        currentTest = description;
+        currentTestStart = System.nanoTime();
+    }
+
+    private static void markProcessed(String description) {
+        currentTest = description;
+        currentTestStart = 0L;
+        processedTests++;
+    }
+
+    private static void finishTest(
+            String description,
+            String status,
+            long operations,
+            double elapsedMs,
+            String reason
+    ) {
+        processedTests++;
+        currentTest = description + " -> " + status;
+        currentTestStart = 0L;
+
+        synchronized (System.out) {
+            System.out.printf(
+                    Locale.US,
+                    "%n[%d/%d] %s | operations=%d | time=%.4f ms",
+                    processedTests,
+                    TOTAL_TESTS,
+                    description,
+                    operations,
+                    elapsedMs
+            );
+
+            if (!"COMPLETE".equals(status)) {
+                System.out.print(" | reason=" + safeText(reason));
+            }
+            System.out.println();
+        }
     }
 }
