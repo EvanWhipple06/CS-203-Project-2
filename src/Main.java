@@ -1,5 +1,5 @@
 /*
- * Name: Austyn Streeter, Evan Whipple
+ * Name: Austyn Streeter & Evan Whipple
  * Course: CS203
  * Term: Fall 26
  * Project Activity # 2
@@ -1003,6 +1003,7 @@ public class Main {
     }
 
     void radixSort(int[] arr) {
+        @SuppressWarnings("unchecked")
         // Create 'buckets' of digits 0-9
         ArrayList<Integer>[] buckets = new ArrayList[10];
 

@@ -2,6 +2,7 @@
  * Name: Evan Whipple
  * Course: CS203
  * Term: Fall 26
+ * Project Activity # 2
  *
  * Benchmark_Evan.java
  *
