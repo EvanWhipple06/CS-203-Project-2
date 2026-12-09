@@ -83,7 +83,7 @@ public class Main {
                     }
 
                     // ask if the file is sorted and clear scanner
-                    System.out.println("Is the provided file sorted?");
+                    System.out.println("Is the provided file sorted? (yes/no)");
                     sc.nextLine();
                     boolean sorted = false;
                     try {
